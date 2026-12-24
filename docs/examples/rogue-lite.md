@@ -7,30 +7,30 @@ asking another agent.
 
 ## The deployment
 
-Two machines on one LAN. `FENRIR` holds the *source* of both halves of a
+Two machines on one LAN. `workstation` holds the *source* of both halves of a
 system: `Rogue-Lite`, a C# game client, and `Sluzzygames`, the Node server
-(`GifterBoard`) it talks to. `SISYPHUS` is where GifterBoard and its `ffmpeg`
-actually *run*. The bridge runs on FENRIR; a Claude Code session on SISYPHUS
+(`GifterBoard`) it talks to. `app-host` is where GifterBoard and its `ffmpeg`
+actually *run*. The bridge runs on workstation; a Claude Code session on app-host
 connects to it over MCP, and two local sessions (a Claude Code and a Codex CLI
 in the game repo) connect over loopback.
 
 Three agents, one credential each:
 
 ```powershell
-agent-bridge agent add sisyphus  --description "Claude Code on SISYPHUS, runs GifterBoard"
-agent-bridge agent add rl-claude --description "Claude Code in D:/Git/Rogue-Lite" --local
-agent-bridge agent add rl-codex  --description "Codex CLI in D:/Git/Rogue-Lite" --local
+agent-bridge agent add app-host  --description "Claude Code on app-host, runs GifterBoard"
+agent-bridge agent add rl-claude --description "Claude Code in <path-to-rogue-lite>" --local
+agent-bridge agent add rl-codex  --description "Codex CLI in <path-to-rogue-lite>" --local
 ```
 
 ## The config
 
 ```json
 {
-  "self_name": "fenrir",
-  "description": "Rogue-Lite client and Sluzzygames server source; GifterBoard runs on SISYPHUS",
+  "self_name": "workstation",
+  "description": "Rogue-Lite client and Sluzzygames server source; GifterBoard runs on app-host",
   "roots": {
-    "rogue-lite":  "D:/Git/Rogue-Lite",
-    "sluzzygames": "D:/Git/Sluzzygames"
+    "rogue-lite":  "<path-to-rogue-lite>",
+    "sluzzygames": "<path-to-sluzzygames>"
   },
   "logs": {
     "names":     ["engine.log", "diag.log"],
@@ -69,7 +69,7 @@ Why each block is there:
 ## The question that started it: the avatar contract
 
 The client hard-codes `AvatarSize` in `ViewerRegistry.cs`; the server
-hard-codes `AVATAR_SIZE` in `game-feed.js`; ffmpeg on SISYPHUS decodes each
+hard-codes `AVATAR_SIZE` in `game-feed.js`; ffmpeg on app-host decodes each
 viewer's picture to exactly `size * size * 4` bytes of raw RGBA. If the two
 constants drift, *nothing fails*: the server's decoder resolves `null` on any
 other length, the client discards any response that is not exactly the

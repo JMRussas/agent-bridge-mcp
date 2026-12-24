@@ -270,7 +270,7 @@ not what it is.
   config's roots and commands are placeholders; the game config lives in
   `docs/examples/rogue-lite.md`. `output_dir` went with `avatar_png`; the
   first tool that writes reintroduces a confined one.
-  *AC:* `grep -ri "rogue\|sluzzy\|avatar\|fenrir\|sisyphus" src/` is empty
+  *AC:* `grep -ri "rogue\|sluzzy\|avatar" src/` is empty and `src/` names no machine
   (the retired-key guard in `config.py` is the one permitted mention of
   `gifterboard`); a config with no `logs` block exposes exactly the mailbox,
   files and exec tools; the test suite passes without the game repos present.
@@ -457,7 +457,7 @@ untrusted text in the system.
   (`request_context.request`), not from state stashed by the middleware. One
   extra `compare_digest` per call versus threading state through two
   frameworks. A peer's `sender` is silently replaced by its own name rather
-  than refused: a peer that calls itself "sisyphus-claude" should not be
+  than refused: a peer that calls itself "app-host-claude" should not be
   blocked, and the response reports the sender that was used.
 - **2026-09-18** — A credential is a **role**, not a machine and not a
   conversation. Config key `agents`, not `peers`: the Claude and the Codex in

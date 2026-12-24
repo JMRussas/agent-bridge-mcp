@@ -15,7 +15,7 @@ Example in PowerShell (supply your own executable, model, role token, and paths)
 ```powershell
 $env:AGENT_BRIDGE_TOKEN = '<role-token>'
 python -m agent_bridge.worker --url http://127.0.0.1:8791 `
-  --state D:\BridgeWorkers\reviewer --cwd D:\Git\review-worktree `
+  --state <path-to-worker-state> --cwd <path-to-review-worktree> `
   -- C:\path\to\codex.exe exec --sandbox read-only --model '<configured-model>' --json -
 ```
 
