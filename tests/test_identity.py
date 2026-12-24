@@ -165,9 +165,9 @@ def test_a_placeholder_admin_token_is_not_a_credential():
 
 
 def test_the_admin_name_is_normalised():
-    c = Credentials(" Fenrir ", ADMIN, {})
-    assert c.identify(ADMIN).name == "fenrir"
-    assert c.mailbox_for(c.identify(ADMIN), "") == "fenrir"
+    c = Credentials(" Workstation ", ADMIN, {})
+    assert c.identify(ADMIN).name == "workstation"
+    assert c.mailbox_for(c.identify(ADMIN), "") == "workstation"
 
 
 def test_no_credentials_at_all_means_everyone_is_the_admin():

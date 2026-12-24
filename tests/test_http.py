@@ -162,7 +162,7 @@ AS_PEER = {"Authorization": f"Bearer {PEER}"}
 def peered(tmp_path: Path):
     cfg = Config({
         "self_name": "here", "token": TOKEN, "roots": {}, "mailbox_store": "",
-        "agents": {"sisyphus": {"token": PEER}},
+        "agents": {"app-host": {"token": PEER}},
         "allowed_hosts": ["testserver:*"],
     })
     with TestClient(build(cfg)) as c:
@@ -171,7 +171,7 @@ def peered(tmp_path: Path):
 
 def test_a_peer_sends_as_itself_whatever_the_body_says(peered):
     r = peered.post("/api/send", json={"sender": "here", "to": "x", "text": "hi"}, headers=AS_PEER)
-    assert r.status_code == 200 and r.json()["sender"] == "sisyphus"
+    assert r.status_code == 200 and r.json()["sender"] == "app-host"
     # The admin may still name a sender, and defaults to this machine's name.
     r = peered.post("/api/send", json={"sender": "script", "to": "x", "text": "hi"}, headers=BEARER)
     assert r.json()["sender"] == "script"
@@ -180,7 +180,7 @@ def test_a_peer_sends_as_itself_whatever_the_body_says(peered):
 
 
 def test_a_peer_reads_only_its_own_mailbox_over_rest(peered):
-    peered.post("/api/send", json={"to": "sisyphus", "text": "yours"}, headers=BEARER)
+    peered.post("/api/send", json={"to": "app-host", "text": "yours"}, headers=BEARER)
     peered.post("/api/send", json={"to": "other", "text": "not yours"}, headers=BEARER)
 
     r = peered.get("/api/inbox?agent=other", headers=AS_PEER)
@@ -189,15 +189,15 @@ def test_a_peer_reads_only_its_own_mailbox_over_rest(peered):
 
     # No agent means "me", for a peer.
     r = peered.get("/api/inbox", headers=AS_PEER)
-    assert r.json()["agent"] == "sisyphus" and [m["text"] for m in r.json()["messages"]] == ["yours"]
+    assert r.json()["agent"] == "app-host" and [m["text"] for m in r.json()["messages"]] == ["yours"]
     # The admin may read anyone's, and "other" still has its message.
     assert peered.get("/api/inbox?agent=other", headers=BEARER).json()["count"] == 1
 
 
 def test_a_peer_listens_as_itself_and_may_not_listen_as_another(peered):
     with peered.websocket_connect("/notify", subprotocols=["bridge", f"bearer.{PEER}"]) as ws:
-        peered.post("/api/send", json={"to": "sisyphus", "text": "ping"}, headers=BEARER)
-        assert ws.receive_text().endswith("here -> sisyphus: ping")
+        peered.post("/api/send", json={"to": "app-host", "text": "ping"}, headers=BEARER)
+        assert ws.receive_text().endswith("here -> app-host: ping")
 
     for other in ("other", "*"):
         with pytest.raises(WebSocketDenialResponse) as exc:
@@ -207,22 +207,22 @@ def test_a_peer_listens_as_itself_and_may_not_listen_as_another(peered):
 
 
 def test_the_admins_default_mailbox_is_normalised(tmp_path: Path):
-    # Regression: Credentials kept self_name as written, so with "Fenrir" the
-    # admin's /notify subscribed as "Fenrir", m.to == agent never matched
-    # "fenrir", and every live frame came back as backlog on reconnect.
-    cfg = Config({"self_name": "Fenrir", "token": TOKEN, "mailbox_store": "",
+    # Regression: Credentials kept self_name as written, so with "Workstation" the
+    # admin's /notify subscribed as "Workstation", m.to == agent never matched
+    # "workstation", and every live frame came back as backlog on reconnect.
+    cfg = Config({"self_name": "Workstation", "token": TOKEN, "mailbox_store": "",
                   "allowed_hosts": ["testserver:*"]})
     with TestClient(build(cfg)) as c:
         with c.websocket_connect("/notify", headers=BEARER) as ws:
-            c.post("/api/send", json={"sender": "a", "to": "fenrir", "text": "live"}, headers=BEARER)
-            assert ws.receive_text().endswith("a -> fenrir: live")
-        assert c.get("/api/inbox?agent=fenrir&peek=1", headers=BEARER).json()["count"] == 0
-        assert c.get("/api/inbox", headers=BEARER).json()["agent"] == "fenrir"
+            c.post("/api/send", json={"sender": "a", "to": "workstation", "text": "live"}, headers=BEARER)
+            assert ws.receive_text().endswith("a -> workstation: live")
+        assert c.get("/api/inbox?agent=workstation&peek=1", headers=BEARER).json()["count"] == 0
+        assert c.get("/api/inbox", headers=BEARER).json()["agent"] == "workstation"
 
 
 def test_a_placeholder_admin_token_does_not_authenticate_when_peers_exist(tmp_path: Path):
     cfg = Config({"self_name": "here", "token": "CHANGE_ME", "mailbox_store": "",
-                  "agents": {"sisyphus": {"token": PEER}}, "allowed_hosts": ["testserver:*"]})
+                  "agents": {"app-host": {"token": PEER}}, "allowed_hosts": ["testserver:*"]})
     with TestClient(build(cfg)) as c:
         assert c.get("/api/inbox", headers={"Authorization": "Bearer CHANGE_ME"}).status_code == 401
         assert c.get("/api/inbox", headers=AS_PEER).status_code == 200
@@ -243,7 +243,7 @@ def test_a_clean_shutdown_flushes_the_coalesced_read_state(tmp_path: Path):
 
 
 def test_explicit_socket_delivery_replays_until_authorized_ack(peered):
-    sent = peered.post("/api/send", json={"to": "sisyphus", "text": "durable", "ack_required": True}, headers=BEARER).json()
+    sent = peered.post("/api/send", json={"to": "app-host", "text": "durable", "ack_required": True}, headers=BEARER).json()
     for _ in range(2):
         with peered.websocket_connect("/notify?ack=explicit&format=json", headers=AS_PEER) as ws:
             message = ws.receive_json()
@@ -265,18 +265,18 @@ def test_ack_and_history_do_not_cross_role_boundary(peered):
 
 
 def test_provenance_distinguishes_operator_impersonation(peered):
-    peered.post("/api/send", json={"sender": "lead", "to": "sisyphus", "text": "operator"}, headers=BEARER)
-    peered.post("/api/send", json={"sender": "lead", "to": "sisyphus", "text": "agent"}, headers=AS_PEER)
+    peered.post("/api/send", json={"sender": "lead", "to": "app-host", "text": "operator"}, headers=BEARER)
+    peered.post("/api/send", json={"sender": "lead", "to": "app-host", "text": "agent"}, headers=AS_PEER)
     rows = peered.get("/api/history", headers=AS_PEER).json()["messages"]
     assert rows[0]["sender"] == "lead" and rows[0]["authenticated_principal"] == "here"
     assert rows[0]["admin"] and rows[0]["impersonated"]
-    assert rows[1]["sender"] == rows[1]["authenticated_principal"] == "sisyphus"
+    assert rows[1]["sender"] == rows[1]["authenticated_principal"] == "app-host"
     assert not rows[1]["admin"] and not rows[1]["impersonated"]
 
 
 def test_rest_session_and_evidence_flow(peered):
     session = peered.post("/api/sessions", json={"context": {"harness": "test", "conversation_ref": "conversation:private", "configured_model": "reported"}}, headers=AS_PEER).json()["result"]
-    sent = peered.post("/api/send", json={"to": "sisyphus", "text": "fix", "ack_required": True}, headers=BEARER).json()
+    sent = peered.post("/api/send", json={"to": "app-host", "text": "fix", "ack_required": True}, headers=BEARER).json()
     assert peered.post("/api/links", json={"message_id": sent["uid"], "relation": "followed_up_in", "target_type": "session", "target_ref": session["id"]}, headers=AS_PEER).status_code == 200
     assert peered.post("/api/outcomes", json={"message_id": sent["uid"], "kind": "verified", "artifact_ref": "commit:abc", "evidence_refs": ["test:123"]}, headers=AS_PEER).status_code == 200
     assert peered.post("/api/outcomes", json={"message_id": sent["uid"], "kind": "accepted", "artifact_ref": "commit:abc", "evidence_refs": ["review:456"]}, headers=AS_PEER).status_code == 403
@@ -293,7 +293,7 @@ def test_session_reference_cannot_be_spoofed_in_metadata(peered):
 
 
 def test_telemetry_and_reviewed_learning_rest(peered):
-    sent = peered.post("/api/send", json={"to": "sisyphus", "text": "fix", "ack_required": True}, headers=BEARER).json()
+    sent = peered.post("/api/send", json={"to": "app-host", "text": "fix", "ack_required": True}, headers=BEARER).json()
     candidate = peered.post("/api/learnings", json={"text": "Build before judging logs", "message_ids": [sent["uid"]], "evidence_refs": ["test:1"]}, headers=AS_PEER).json()["result"]
     assert candidate["status"] == "candidate"
     reviewed = peered.post("/api/learning-reviews", json={"learning_id": candidate["id"], "status": "accepted", "evidence_refs": ["review:1"]}, headers=BEARER).json()["result"]
@@ -306,7 +306,7 @@ def test_telemetry_and_reviewed_learning_rest(peered):
 
 def test_directory_reports_observed_socket_connection(peered):
     def own():
-        return next(a for a in peered.get("/api/agents", headers=AS_PEER).json()["agents"] if a["name"] == "sisyphus")
+        return next(a for a in peered.get("/api/agents", headers=AS_PEER).json()["agents"] if a["name"] == "app-host")
     assert not own()["listener_connected"]
     with peered.websocket_connect("/notify?ack=explicit", headers=AS_PEER):
         assert own()["listener_connected"] and own()["connected_listeners"] == 1
@@ -316,7 +316,7 @@ def test_directory_reports_observed_socket_connection(peered):
 def test_rest_path_lease_conflict_and_owner_boundary(tmp_path):
     root = tmp_path / "repo"
     root.mkdir()
-    cfg = Config({"self_name": "here", "token": TOKEN, "roots": {"repo": str(root)}, "mailbox_store": "", "agents": {"sisyphus": {"token": PEER}, "other": {"token": "other-role"}}, "allowed_hosts": ["testserver:*"]})
+    cfg = Config({"self_name": "here", "token": TOKEN, "roots": {"repo": str(root)}, "mailbox_store": "", "agents": {"app-host": {"token": PEER}, "other": {"token": "other-role"}}, "allowed_hosts": ["testserver:*"]})
     with TestClient(build(cfg)) as c:
         session = c.post("/api/sessions", json={"context": {"harness": "test", "conversation_ref": "x"}}, headers=AS_PEER).json()["result"]
         data = {"session_id": session["id"], "root": "repo", "paths": ["src/File.py"]}

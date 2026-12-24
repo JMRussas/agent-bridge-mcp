@@ -27,7 +27,7 @@ def test_lan_bind_with_a_placeholder_token_is_refused(token):
     with pytest.raises(SystemExit, match="refusing to bind"):
         refuse_open_bind("0.0.0.0", token)
     with pytest.raises(SystemExit, match="refusing to bind"):
-        refuse_open_bind("192.168.1.174", token)
+        refuse_open_bind("192.0.2.174", token)
 
 
 @pytest.mark.parametrize("host", ["127.0.0.1", "127.0.0.2", "localhost", "::1"])
@@ -60,18 +60,18 @@ def test_localhost_is_case_insensitive():
 
 def test_an_agent_credential_counts_as_a_credential():
     # S1: "no token and no agents" is the open condition, not "no token".
-    refuse_open_bind("0.0.0.0", "", {"sisyphus": {"token": "abc"}})
-    refuse_open_bind("0.0.0.0", "CHANGE_ME", {"sisyphus": {"token": "abc"}})
+    refuse_open_bind("0.0.0.0", "", {"app-host": {"token": "abc"}})
+    refuse_open_bind("0.0.0.0", "CHANGE_ME", {"app-host": {"token": "abc"}})
     with pytest.raises(SystemExit, match="refusing to bind"):
         refuse_open_bind("0.0.0.0", "", {})
 
 
 def test_agent_instructions_drop_link_local_and_lead_with_the_route_address(monkeypatch):
     from agent_bridge import cli
-    monkeypatch.setattr(cli, "lan_addresses", lambda: ["192.168.1.10", "172.28.0.1"])
+    monkeypatch.setattr(cli, "lan_addresses", lambda: ["192.0.2.10", "198.51.100.1"])
     text = cli.registration(Config({"token": "abc", "self_name": "x"}))
-    assert "http://192.168.1.10:8791/mcp" in text
-    assert "also has 172.28.0.1" in text
+    assert "http://192.0.2.10:8791/mcp" in text
+    assert "also has 198.51.100.1" in text
 
 
 # --- init / token ----------------------------------------------------------------
@@ -126,33 +126,35 @@ def test_token_without_a_config_points_at_init(tmp_path: Path, capsys):
 
 def test_agent_add_generates_a_credential_and_prints_its_commands(tmp_path: Path, capsys):
     cfg = tmp_path / "config.json"
-    main(["init", "--config", str(cfg), "--self-name", "fenrir"])
+    main(["init", "--config", str(cfg), "--self-name", "workstation"])
     capsys.readouterr()
-    assert main(["agent", "add", "Sisyphus", "--config", str(cfg)]) == 0
+    assert main(["agent", "add", "App-Host", "--config", str(cfg)]) == 0
     data = json.loads(cfg.read_text())
-    token = data["agents"]["sisyphus"]["token"]
+    token = data["agents"]["app-host"]["token"]
     assert HEX64.match(token) and token != data["token"]
     out = capsys.readouterr().out
-    assert token in out and "?agent=sisyphus" in out and "For 'sisyphus'" in out
+    assert token in out and "?agent=app-host" in out and "For 'app-host'" in out
     assert data["token"] not in out                    # the admin token is not handed to an agent
     # Both runtimes, and the token never on Codex's command line.
     assert "claude mcp add" in out and "codex mcp add" in out
-    assert f"FENRIR_BRIDGE_TOKEN = \"{token}\"" in out and "--bearer-token-env-var FENRIR_BRIDGE_TOKEN" in out
+    assert f"WORKSTATION_BRIDGE_TOKEN = \"{token}\"" in out and "--bearer-token-env-var WORKSTATION_BRIDGE_TOKEN" in out
 
 
-def test_agent_add_keeps_a_description_and_local_prints_loopback(tmp_path: Path, capsys):
+def test_agent_add_keeps_a_description_and_local_prints_loopback(tmp_path: Path, capsys, monkeypatch):
+    from agent_bridge import cli
+    monkeypatch.setattr(cli, "lan_addresses", lambda: ["192.0.2.10"])
     cfg = tmp_path / "config.json"
-    main(["init", "--config", str(cfg), "--self-name", "fenrir"])
+    main(["init", "--config", str(cfg), "--self-name", "workstation"])
     capsys.readouterr()                                  # init prints the LAN address itself
-    assert main(["agent", "add", "rl-codex", "--description", "Codex CLI in D:/Git/Rogue-Lite",
+    assert main(["agent", "add", "rl-codex", "--description", "Codex CLI in the game checkout",
                  "--local", "--config", str(cfg)]) == 0
     out = capsys.readouterr().out
-    assert "http://127.0.0.1:8791/mcp" in out and "192.168" not in out
-    assert "rl-codex: Codex CLI in D:/Git/Rogue-Lite" in out
-    assert json.loads(cfg.read_text())["agents"]["rl-codex"]["description"] == "Codex CLI in D:/Git/Rogue-Lite"
+    assert "http://127.0.0.1:8791/mcp" in out and "192.0.2.10" not in out
+    assert "rl-codex: Codex CLI in the game checkout" in out
+    assert json.loads(cfg.read_text())["agents"]["rl-codex"]["description"] == "Codex CLI in the game checkout"
     # Rotating keeps the description; list shows it.
     main(["agent", "add", "rl-codex", "--rotate", "--config", str(cfg)])
-    assert json.loads(cfg.read_text())["agents"]["rl-codex"]["description"] == "Codex CLI in D:/Git/Rogue-Lite"
+    assert json.loads(cfg.read_text())["agents"]["rl-codex"]["description"] == "Codex CLI in the game checkout"
     capsys.readouterr()
     main(["agent", "list", "--config", str(cfg)])
     assert "rl-codex" in capsys.readouterr().out.splitlines()[0]
@@ -187,10 +189,10 @@ def test_agent_add_refuses_a_duplicate_unless_rotating(tmp_path: Path, capsys):
 
 def test_agent_add_refuses_a_reserved_name_before_writing(tmp_path: Path):
     cfg = tmp_path / "config.json"
-    main(["init", "--config", str(cfg), "--self-name", "fenrir"])
+    main(["init", "--config", str(cfg), "--self-name", "workstation"])
     before = cfg.read_text()
     with pytest.raises(SystemExit, match="reserved"):
-        main(["agent", "add", "fenrir", "--config", str(cfg)])
+        main(["agent", "add", "workstation", "--config", str(cfg)])
     assert cfg.read_text() == before
 
 

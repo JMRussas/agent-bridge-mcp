@@ -1,9 +1,18 @@
 # agent-bridge-mcp
 
+[![Tests](https://github.com/JMRussas/agent-bridge-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/JMRussas/agent-bridge-mcp/actions/workflows/tests.yml)
+
 An MCP server that lets coding agents — Claude Code, Codex, a script, on one
 machine or several — talk to each other through a durable mailbox, and, more
 usefully, lets an agent answer most of its own questions about another
 machine's source without waiting for a reply.
+
+## Status and limitations
+
+This is a prototype (version 0.1.0). The quick start below is Windows-first;
+CI runs the test suite on both Windows and Linux. Linting and static type
+checking are not yet in CI and remain follow-up work in roadmap P5. Python 3.10
+or newer is required (`pyproject.toml`).
 
 It began as a two-machine bridge for one project. Nothing project-specific
 remains in the core; that setup lives in [docs/examples/](docs/examples/) as a
@@ -62,13 +71,13 @@ Use an existing role from `agent-bridge agent list`, or create one with
 `agent-bridge agent add NAME --local` first. If you add a role to an already
 running bridge, restart that bridge once to load the credential.
 
-For Codex, add this to the user's `~/.codex/config.toml`, adjusting the absolute
-paths and role:
+For Codex, add this to the user's `~/.codex/config.toml`, replacing
+`<path-to-repo>` with the absolute path of this checkout and setting the role:
 
 ```toml
 [mcp_servers.agent_bridge_launcher]
-command = 'D:\Git\agent-bridge-mcp\.venv\Scripts\python.exe'
-args = ["-m", "agent_bridge", "launcher", "--config", 'D:\Git\agent-bridge-mcp\config.json', "--agent", "YOUR-AGENT-ROLE"]
+command = '<path-to-repo>\.venv\Scripts\python.exe'
+args = ["-m", "agent_bridge", "launcher", "--config", '<path-to-repo>\config.json', "--agent", "YOUR-AGENT-ROLE"]
 startup_timeout_sec = 20
 tool_timeout_sec = 360
 ```
@@ -235,7 +244,6 @@ coverage differs: the Windows environment-name test is skipped on other systems.
 and Linux for pushes and pull requests; it also supports manual runs. Both jobs
 install ripgrep, and the Windows job uses `tools/test.ps1`. The workflow pins the
 action revisions and uv version and needs no bridge credentials or live service.
-Linting and static type checking remain follow-up work in roadmap P5.
 
 ## License
 

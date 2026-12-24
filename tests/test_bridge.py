@@ -231,29 +231,29 @@ def test_grep_skips_denied_directories(tree):
 
 def test_inbox_marks_read_and_peek_does_not():
     box = Mailbox()
-    box.post("sisyphus", "fenrir", "hello")
-    assert len(box.inbox("fenrir", peek=True)) == 1
-    assert len(box.inbox("fenrir", peek=True)) == 1      # still unread
-    assert len(box.inbox("fenrir")) == 1
-    assert box.inbox("fenrir") == []
+    box.post("app-host", "workstation", "hello")
+    assert len(box.inbox("workstation", peek=True)) == 1
+    assert len(box.inbox("workstation", peek=True)) == 1      # still unread
+    assert len(box.inbox("workstation")) == 1
+    assert box.inbox("workstation") == []
 
 
 def test_messages_are_addressed_not_broadcast():
     box = Mailbox()
-    box.post("sisyphus", "fenrir", "for fenrir")
+    box.post("app-host", "workstation", "for workstation")
     assert box.inbox("someone-else") == []
-    assert len(box.inbox("fenrir")) == 1
+    assert len(box.inbox("workstation")) == 1
 
 
 def test_unread_survives_capacity_pressure():
     # The eviction rule exists so a question cannot be silently dropped by
     # unrelated chatter arriving behind it.
     box = Mailbox(capacity=5)
-    box.post("sisyphus", "fenrir", "the important question")
+    box.post("app-host", "workstation", "the important question")
     for i in range(20):
         box.post("noise", "elsewhere", f"chatter {i}")
         box.inbox("elsewhere")                            # keep marking them read
-    kept = box.inbox("fenrir", peek=True)
+    kept = box.inbox("workstation", peek=True)
     assert len(kept) == 1
     assert kept[0].text == "the important question"
 
@@ -352,12 +352,12 @@ def test_post_requires_a_recipient_and_a_body():
 
 async def test_subscriber_receives_live_fanout():
     box = Mailbox()
-    q = box.subscribe("fenrir")
-    box.post("sisyphus", "fenrir", "live one")
+    q = box.subscribe("workstation")
+    box.post("app-host", "workstation", "live one")
     msg = await asyncio.wait_for(q.get(), timeout=1)
     assert msg.text == "live one"
     # A message for someone else must not reach this subscriber.
-    box.post("sisyphus", "other", "not yours")
+    box.post("app-host", "other", "not yours")
     with pytest.raises(asyncio.TimeoutError):
         await asyncio.wait_for(q.get(), timeout=0.1)
 
@@ -468,14 +468,14 @@ def test_configured_allowlist_wins():
 
 def test_host_ok_mirrors_the_sdk_matching_rule():
     from agent_bridge.server import _host_ok
-    allowed = ["192.168.1.174:*", "localhost:*", "exact.host"]
-    assert _host_ok("192.168.1.174:8791", allowed)
-    assert _host_ok("192.168.1.174:9999", allowed)      # any port
+    allowed = ["192.0.2.174:*", "localhost:*", "exact.host"]
+    assert _host_ok("192.0.2.174:8791", allowed)
+    assert _host_ok("192.0.2.174:9999", allowed)      # any port
     assert _host_ok("exact.host", allowed)
     assert not _host_ok("evil.example.com", allowed)
     assert not _host_ok("", allowed)
     # A peer's OWN name is never the Host header, so it must not match.
-    assert not _host_ok("sisyphus:8791", allowed)
+    assert not _host_ok("app-host:8791", allowed)
 
 
 # --- named log files -------------------------------------------------------
@@ -614,10 +614,10 @@ def test_skip_dirs_from_config_extend_the_defaults(tmp_path):
 def test_messages_survive_a_restart(tmp_path):
     store = tmp_path / "mailbox.json"
     a = Mailbox(store=store)
-    a.post("sisyphus", "fenrir", "the question nobody has read yet")
+    a.post("app-host", "workstation", "the question nobody has read yet")
 
     b = Mailbox(store=store)                      # simulates a process restart
-    kept = b.inbox("fenrir", peek=True)
+    kept = b.inbox("workstation", peek=True)
     assert len(kept) == 1
     assert kept[0].text == "the question nobody has read yet"
 
@@ -625,11 +625,11 @@ def test_messages_survive_a_restart(tmp_path):
 def test_read_state_survives_a_restart(tmp_path):
     store = tmp_path / "mailbox.json"
     a = Mailbox(store=store)
-    a.post("sisyphus", "fenrir", "already answered")
-    assert len(a.inbox("fenrir")) == 1             # marks it read
+    a.post("app-host", "workstation", "already answered")
+    assert len(a.inbox("workstation")) == 1             # marks it read
 
     b = Mailbox(store=store)
-    assert b.inbox("fenrir") == []                 # must not be re-delivered
+    assert b.inbox("workstation") == []                 # must not be re-delivered
 
 
 def test_ids_do_not_restart_at_one(tmp_path):
@@ -662,9 +662,9 @@ def test_memory_only_is_still_supported(tmp_path):
 
 async def test_wait_returns_immediately_when_mail_is_already_waiting():
     box = Mailbox()
-    box.post("a", "fenrir", "already here")
+    box.post("a", "workstation", "already here")
     # The short-circuit path: unread mail must not block.
-    msgs, timed_out = await box.wait("fenrir", 5.0)
+    msgs, timed_out = await box.wait("workstation", 5.0)
     assert not timed_out and len(msgs) == 1
 
 
@@ -673,18 +673,18 @@ async def test_wait_wakes_on_a_message_rather_than_timing_out():
 
     async def send_soon():
         await asyncio.sleep(0.05)
-        box.post("sisyphus", "fenrir", "arrived while waiting")
+        box.post("app-host", "workstation", "arrived while waiting")
     asyncio.get_running_loop().create_task(send_soon())
-    msgs, timed_out = await box.wait("fenrir", 2.0)
+    msgs, timed_out = await box.wait("workstation", 2.0)
     assert not timed_out and msgs[0].text == "arrived while waiting"
 
 
 async def test_wait_times_out_cleanly_with_no_mail():
     box = Mailbox()
-    msgs, timed_out = await box.wait("fenrir", 0.1)
+    msgs, timed_out = await box.wait("workstation", 0.1)
     assert timed_out and msgs == []
     # Unsubscribing must not leave the queue registered.
-    assert box._subs.get("fenrir", []) == []
+    assert box._subs.get("workstation", []) == []
 
 
 async def test_wait_returns_the_message_even_if_a_socket_consumed_it_first():
@@ -718,13 +718,13 @@ def test_ws_backlog_marked_read_is_not_replayed_after_restart(tmp_path):
     # reconnect replayed the same messages.
     store = tmp_path / "mailbox.json"
     box = Mailbox(store=store)
-    box.post("sisyphus", "fenrir", "delivered over the socket")
+    box.post("app-host", "workstation", "delivered over the socket")
 
-    backlog = box.inbox("fenrir", peek=True)
+    backlog = box.inbox("workstation", peek=True)
     assert len(backlog) == 1
     box.mark_read(*backlog)    # what notify() does once the frame is sent
 
-    assert Mailbox(store=store).inbox("fenrir", peek=True) == []
+    assert Mailbox(store=store).inbox("workstation", peek=True) == []
 
 
 # --- the event loop stays free during slow I/O ------------------------------
